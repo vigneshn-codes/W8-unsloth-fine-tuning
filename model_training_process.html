@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Detailed Model Training Process - Unsloth</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 40px 20px;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 40px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 32px;
+            margin-bottom: 10px;
+            font-weight: 600;
+        }
+
+        .header p {
+            font-size: 16px;
+            opacity: 0.9;
+        }
+
+        .content {
+            padding: 40px;
+        }
+
+        .phase-container {
+            margin-bottom: 30px;
+        }
+
+        .phase-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .phase-card {
+            border-radius: 12px;
+            padding: 25px;
+            color: white;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .phase-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+        }
+
+        .phase-card h3 {
+            font-size: 18px;
+            margin-bottom: 15px;
+            font-weight: 600;
+            border-bottom: 2px solid rgba(255, 255, 255, 0.3);
+            padding-bottom: 10px;
+        }
+
+        .phase-card p {
+            font-size: 14px;
+            line-height: 1.6;
+            margin-bottom: 8px;
+            opacity: 0.95;
+        }
+
+        .phase-card .highlight {
+            background: rgba(0, 0, 0, 0.2);
+            padding: 12px;
+            border-radius: 8px;
+            margin-top: 10px;
+            font-size: 13px;
+            font-style: italic;
+        }
+
+        .phase-1 { background: linear-gradient(135deg, #1D9E75 0%, #0F6E56 100%); }
+        .phase-2 { background: linear-gradient(135deg, #534AB7 0%, #3C3489 100%); }
+        .phase-3 { background: linear-gradient(135deg, #D85A30 0%, #993C1D 100%); }
+        .phase-4 { background: linear-gradient(135deg, #D4537E 0%, #993556 100%); }
+        .phase-5 { background: linear-gradient(135deg, #BA7517 0%, #854F0B 100%); }
+        .phase-6 { background: linear-gradient(135deg, #639922 0%, #3B6D11 100%); }
+
+        .full-width-card {
+            width: 100%;
+            border-radius: 12px;
+            padding: 25px;
+            color: white;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+            margin-bottom: 20px;
+        }
+
+        .full-width-card h3 {
+            font-size: 18px;
+            margin-bottom: 15px;
+            font-weight: 600;
+            border-bottom: 2px solid rgba(255, 255, 255, 0.3);
+            padding-bottom: 10px;
+        }
+
+        .monitoring-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 15px;
+            margin-top: 15px;
+        }
+
+        .monitor-item {
+            background: rgba(0, 0, 0, 0.2);
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .monitor-item .label {
+            font-weight: 600;
+            font-size: 14px;
+            margin-bottom: 8px;
+        }
+
+        .monitor-item .value {
+            font-size: 13px;
+            opacity: 0.9;
+        }
+
+        .phase-7 { background: linear-gradient(135deg, #185FA5 0%, #0C447C 100%); }
+        .phase-8 { background: linear-gradient(135deg, #A32D2D 0%, #791F1F 100%); }
+        .phase-final { background: linear-gradient(135deg, #639922 0%, #3B6D11 100%); }
+
+        .step-number {
+            display: inline-block;
+            background: rgba(255, 255, 255, 0.3);
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            text-align: center;
+            line-height: 32px;
+            font-weight: 600;
+            font-size: 16px;
+            margin-right: 10px;
+        }
+
+        .arrow-section {
+            text-align: center;
+            font-size: 24px;
+            margin: 15px 0;
+            color: #667eea;
+            font-weight: 600;
+        }
+
+        .details-panel {
+            background: #f8f9fa;
+            border-radius: 12px;
+            padding: 30px;
+            margin-top: 30px;
+            border-left: 4px solid #667eea;
+        }
+
+        .details-panel h3 {
+            color: #667eea;
+            font-size: 18px;
+            margin-bottom: 20px;
+            font-weight: 600;
+        }
+
+        .details-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+        }
+
+        .detail-section h4 {
+            color: #333;
+            font-size: 14px;
+            margin-bottom: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .detail-section ul {
+            list-style: none;
+            padding-left: 0;
+        }
+
+        .detail-section li {
+            color: #555;
+            font-size: 13px;
+            line-height: 1.8;
+            margin-bottom: 6px;
+            padding-left: 20px;
+            position: relative;
+        }
+
+        .detail-section li:before {
+            content: "•";
+            position: absolute;
+            left: 0;
+            color: #667eea;
+            font-weight: 600;
+        }
+
+        .comparison-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+            background: white;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .comparison-table th {
+            background: #667eea;
+            color: white;
+            padding: 12px;
+            text-align: left;
+            font-weight: 600;
+            font-size: 13px;
+        }
+
+        .comparison-table td {
+            padding: 12px;
+            border-bottom: 1px solid #eee;
+            font-size: 13px;
+            color: #555;
+        }
+
+        .comparison-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .comparison-table tr:nth-child(odd) {
+            background: #f8f9fa;
+        }
+
+        .footer {
+            background: #f8f9fa;
+            padding: 30px;
+            text-align: center;
+            border-top: 1px solid #eee;
+            color: #666;
+            font-size: 14px;
+        }
+
+        .footer a {
+            color: #667eea;
+            text-decoration: none;
+            font-weight: 500;
+        }
+
+        .footer a:hover {
+            text-decoration: underline;
+        }
+
+        @media (max-width: 768px) {
+            .phase-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .monitoring-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .details-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .header h1 {
+                font-size: 24px;
+            }
+
+            .content {
+                padding: 20px;
+            }
+        }
+
+        .info-box {
+            background: #e3f2fd;
+            border-left: 4px solid #667eea;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 20px 0;
+            color: #1565c0;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        .success-box {
+            background: #e8f5e9;
+            border-left: 4px solid #4caf50;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 20px 0;
+            color: #2e7d32;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <div class="header">
+            <h1>🧠 Model Training Process</h1>
+            <p>Understanding What Happens During Unsloth Fine-Tuning</p>
+        </div>
+
+        <!-- Main Content -->
+        <div class="content">
+            
+            <!-- Introduction -->
+            <div class="info-box">
+                <strong>How It Works:</strong> Model training is a cycle that repeats 1000s of times. Each cycle, your AI model learns a little bit more from your data. The goal is to reduce the "loss" (error) until the model makes accurate predictions.
+            </div>
+
+            <!-- Phase 1 & 2 -->
+            <div class="phase-grid">
+                <div class="phase-card phase-1">
+                    <h3><span class="step-number">1</span>Load Training Data</h3>
+                    <p>Your CSV/PDF files are read and converted into tokens (numbers the model understands)</p>
+                    <p>Text → Numerical representation that preserves meaning</p>
+                    <p>Examples are organized and ready for processing</p>
+                    <div class="highlight">⚡ Input: Raw text | Output: Token sequences</div>
+                </div>
+
+                <div class="phase-card phase-2">
+                    <h3><span class="step-number">2</span>Organize Into Batches</h3>
+                    <p>Group examples together (typically 8-32 per batch)</p>
+                    <p>Padding ensures all examples in batch have same length</p>
+                    <p>Batching allows faster parallel processing on GPU</p>
+                    <div class="highlight">⚡ Batch size = balance between speed & memory</div>
+                </div>
+            </div>
+
+            <div class="arrow-section">↓ Feed to Model ↓</div>
+
+            <!-- Phase 3 & 4 -->
+            <div class="phase-grid">
+                <div class="phase-card phase-3">
+                    <h3><span class="step-number">3</span>Forward Pass (Prediction)</h3>
+                    <p>Input tokens flow through 15-30 neural network layers</p>
+                    <p>Each layer transforms the data based on learned weights</p>
+                    <p>Output: Model's predicted answer</p>
+                    <div class="highlight">⚡ This is where the magic happens! 40% of training time</div>
+                </div>
+
+                <div class="phase-card phase-4">
+                    <h3><span class="step-number">4</span>Calculate Loss (Error)</h3>
+                    <p>Compare model's prediction vs actual correct answer</p>
+                    <p>Loss is a single number showing how wrong it was</p>
+                    <p>Examples: Loss 3.5 (bad) → 1.2 (better) → 0.3 (good)</p>
+                    <div class="highlight">⚡ Lower loss = model is learning!</div>
+                </div>
+            </div>
+
+            <div class="arrow-section">↓ Analyze Error ↓</div>
+
+            <!-- Phase 5 & 6 -->
+            <div class="phase-grid">
+                <div class="phase-card phase-5">
+                    <h3><span class="step-number">5</span>Backpropagation (Analysis)</h3>
+                    <p>Error is traced backward through all layers</p>
+                    <p>Calculate gradient: how much did each weight cause the error?</p>
+                    <p>Gradient = direction and magnitude of needed change</p>
+                    <div class="highlight">⚡ Most computationally expensive! ~50% of training time</div>
+                </div>
+
+                <div class="phase-card phase-6">
+                    <h3><span class="step-number">6</span>Update Weights (Learning)</h3>
+                    <p>All weights adjusted slightly in error-reducing direction</p>
+                    <p>Learning rate controls step size (e.g., 0.0001)</p>
+                    <p>Adam optimizer intelligently picks best updates</p>
+                    <div class="highlight">⚡ This is where the model actually learns from data</div>
+                </div>
+            </div>
+
+            <div class="arrow-section">🔄 Loop Back to Step 1 🔄</div>
+
+            <!-- Phase 7 -->
+            <div class="full-width-card phase-7">
+                <h3><span class="step-number">7</span>Monitor Progress & Validate</h3>
+                <p>Watch real-time metrics to ensure training is working correctly:</p>
+                <div class="monitoring-grid">
+                    <div class="monitor-item">
+                        <div class="label">📊 Loss Graph</div>
+                        <div class="value">Should decrease over time. Downward trend = model improving</div>
+                    </div>
+                    <div class="monitor-item">
+                        <div class="label">⚙️ GPU Usage</div>
+                        <div class="value">Optimal: 70-90%. Low usage = slow training, High = potential issues</div>
+                    </div>
+                    <div class="monitor-item">
+                        <div class="label">✅ Validation Accuracy</div>
+                        <div class="value">Test on unseen data. Should increase = generalizing well</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Phase 8 -->
+            <div class="full-width-card phase-8">
+                <h3><span class="step-number">8</span>Check Stopping Conditions</h3>
+                <p>Training stops when one of these is met:</p>
+                <ul style="margin-left: 20px; margin-top: 12px;">
+                    <li style="margin-bottom: 10px;">✓ <strong>Completed all epochs:</strong> You set 3-5 passes through entire dataset</li>
+                    <li>✓ <strong>Validation loss plateaued:</strong> Error stopped decreasing (overfitting detected)</li>
+                </ul>
+            </div>
+
+            <!-- Final Result -->
+            <div class="success-box" style="font-size: 16px; padding: 20px;">
+                <strong style="font-size: 18px;">✅ Training Complete!</strong>
+                <p style="margin-top: 10px;">Your model weights have been optimized for your specific task. The model has learned patterns from your training data and is now ready for:</p>
+                <ul style="margin-left: 20px; margin-top: 10px;">
+                    <li>Testing with real examples</li>
+                    <li>Validation on new data</li>
+                    <li>Deployment in production</li>
+                </ul>
+            </div>
+
+            <!-- Detailed Information Panel -->
+            <div class="details-panel">
+                <h3>📈 Training Details & Optimization</h3>
+                
+                <div class="details-grid">
+                    <div class="detail-section">
+                        <h4>Training Time per Epoch</h4>
+                        <ul>
+                            <li>100 examples: 2-3 minutes</li>
+                            <li>500 examples: 8-12 minutes</li>
+                            <li>1,000 examples: 15-25 minutes</li>
+                            <li>5,000 examples: 60-90 minutes</li>
+                        </ul>
+                    </div>
+
+                    <div class="detail-section">
+                        <h4>Why Unsloth is 2x Faster</h4>
+                        <ul>
+                            <li>Flash Attention (optimized attention mechanism)</li>
+                            <li>4-bit quantization (8x smaller data)</li>
+                            <li>Gradient checkpointing (smart memory management)</li>
+                            <li>Fused kernels (combine operations)</li>
+                        </ul>
+                    </div>
+
+                    <div class="detail-section">
+                        <h4>Memory Usage Comparison</h4>
+                        <ul>
+                            <li><strong>Standard:</strong> 24-48GB VRAM</li>
+                            <li><strong>Unsloth 4-bit:</strong> 6-8GB VRAM</li>
+                            <li><strong>Unsloth 16-bit:</strong> 12-16GB VRAM</li>
+                        </ul>
+                    </div>
+
+                    <div class="detail-section">
+                        <h4>Key Hyperparameters</h4>
+                        <ul>
+                            <li><strong>Learning Rate:</strong> 0.0001 (start here)</li>
+                            <li><strong>Batch Size:</strong> 8-16 (depends on GPU)</li>
+                            <li><strong>Epochs:</strong> 3-5 (passes through data)</li>
+                            <li><strong>Warmup Ratio:</strong> 0.1 (gradual learning start)</li>
+                        </ul>
+                    </div>
+
+                    <div class="detail-section">
+                        <h4>Model Sizes (Unsloth Optimized)</h4>
+                        <ul>
+                            <li>Llama 2 7B: 8-12 min/epoch</li>
+                            <li>Mistral 7B: 10-14 min/epoch</li>
+                            <li>Llama 2 13B: 15-20 min/epoch</li>
+                            <li>Llama 2 70B: 60-90 min/epoch</li>
+                        </ul>
+                    </div>
+
+                    <div class="detail-section">
+                        <h4>When to Stop Training</h4>
+                        <ul>
+                            <li>Loss < 0.5 (excellent)</li>
+                            <li>Validation acc > 85% (good)</li>
+                            <li>Loss plateau 3+ epochs (overfitting)</li>
+                            <li>Completed planned epochs</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Comparison Table -->
+                <h3 style="margin-top: 30px; color: #667eea; font-weight: 600;">Hardware Impact on Training Speed</h3>
+                <table class="comparison-table">
+                    <thead>
+                        <tr>
+                            <th>Hardware</th>
+                            <th>1000 Examples</th>
+                            <th>Relative Speed</th>
+                            <th>Cost</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><strong>CPU Only</strong></td>
+                            <td>2-4 hours</td>
+                            <td>1x (baseline)</td>
+                            <td>Free (your computer)</td>
+                        </tr>
+                        <tr>
+                            <td><strong>RTX 3060 (12GB)</strong></td>
+                            <td>15-25 min</td>
+                            <td>8-10x faster</td>
+                            <td>~$350 used</td>
+                        </tr>
+                        <tr>
+                            <td><strong>RTX 4090 (24GB)</strong></td>
+                            <td>5-8 min</td>
+                            <td>20-30x faster</td>
+                            <td>~$1600</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Mac M1 Pro (16GB)</strong></td>
+                            <td>25-40 min</td>
+                            <td>5-6x faster</td>
+                            <td>Built-in</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Cloud GPU (p3.2x)</strong></td>
+                            <td>3-5 min</td>
+                            <td>30-40x faster</td>
+                            <td>$3-4/hour</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Summary -->
+            <div class="info-box" style="margin-top: 40px; background: #f3e5f5; border-left-color: #764ba2; color: #4a148c;">
+                <strong>Key Takeaway:</strong> Model training is an iterative process where the model gradually learns from your data. Each cycle (forward pass, loss calculation, backpropagation, weight update) makes the model slightly better at your specific task. Unsloth optimizes every step to make this process 2x faster with 70% less memory usage!
+            </div>
+
+        </div>
+
+        <!-- Footer -->
+        <div class="footer">
+            <p><strong>Learn More:</strong> Visit <a href="https://unsloth.ai/docs" target="_blank">Unsloth Documentation</a> | <a href="https://github.com/unslothai/unsloth" target="_blank">GitHub Repository</a></p>
+            <p style="margin-top: 15px; opacity: 0.8;">Created with ❤️ for AI Enthusiasts | Unsloth Training Guide</p>
+        </div>
+    </div>
+</body>
+</html>
